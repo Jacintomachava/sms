@@ -614,13 +614,14 @@ class SmppRecuperacaoService
             |
             */
 
-            $intervaloSegundos = $sms->finalidade === 'OTP' ? 2: 30;
+            $intervaloSegundos = SmppRetryPolicy::intervaloSegundos($sms->finalidade);
 
             DB::table('sms')
                 ->where('id', $sms->id)
                 ->update([
                     'proxima_tentativa_em' => now()
                         ->addSeconds($intervaloSegundos),
+
                     'updated_at' => now(),
                 ]);
 

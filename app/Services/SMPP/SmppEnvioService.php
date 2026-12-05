@@ -44,7 +44,27 @@ class SmppEnvioService
                     /*
                     * Não ultrapassar cinco tentativas.
                     */
-                    ->where('tentativas_envio', '<', 5);
+                    ->where(function ($limite) {
+
+                    $limite->where(function ($otp) {
+
+                        $otp->where('finalidade', 'OTP')
+                            ->where(
+                                'tentativas_envio',
+                                '<',
+                                SmppRetryPolicy::maxTentativas('OTP')
+                            );
+
+                    })->orWhere(function ($normal) {
+
+                        $normal->where('finalidade', '!=', 'OTP')
+                            ->where(
+                                'tentativas_envio',
+                                '<',
+                                SmppRetryPolicy::maxTentativas('NORMAL')
+                            );
+                    });
+                });
             })
 
             /*
