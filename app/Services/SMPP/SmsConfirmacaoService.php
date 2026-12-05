@@ -352,12 +352,24 @@ class SmsConfirmacaoService
                 'enviado_em' => now(),
             ]);
 
+            SmppOutboxService::finalizar($smsId);
+
         }, 3);
     }
 
     public function libertarRejeitada(int $smsId): void
     {
-        DB::transaction(function () use ($smsId) {
+        $this->libertarReservas($smsId, false);
+    }
+
+    public function finalizarSemEnvio(int $smsId): void
+    {
+        $this->libertarReservas($smsId, true);
+    }
+
+    private function libertarReservas(int $smsId, bool $semEnvio): void {
+
+        DB::transaction(function () use ($smsId, $semEnvio) {
 
             /*
             |--------------------------------------------------------------------------
@@ -368,17 +380,105 @@ class SmsConfirmacaoService
                 ->lockForUpdate()
                 ->findOrFail($smsId);
 
-            if ($sms->estado === 'REJEITADO') {
-                return;
+$estadoFinal = $semEnvio
+    ? 'FALHADO'
+    : 'REJEITADO';
+
+if ($sms->estado === $estadoFinal) {
+    return;
+}
+
+if ($semEnvio) {
+
+    if ($sms->estado !== 'PENDENTE') {
+        throw new RuntimeException(
+            'SMS incompatível com finalização sem envio.'
+        );
+    }
+
+    if (
+        $sms->provider_message_id !== null ||
+        $sms->enviado_em !== null
+    ) {
+        throw new RuntimeException(
+            'Existe evidência de aceitação pela operadora.'
+        );
+    }
+
+    $tentativas = DB::table('smpp_tentativas_envio')
+        ->where('sms_id', $smsId)
+        ->orderBy('id')
+        ->lockForUpdate()
+        ->get();
+
+    $maxTentativas = SmppRetryPolicy::maxTentativas(
+        $sms->finalidade
+    );
+
+    if (
+        $tentativas->count() < $maxTentativas ||
+        $tentativas->count() !== (int) $sms->tentativas_envio
+    ) {
+        throw new RuntimeException(
+            'Limite ou contagem de tentativas incompatível.'
+        );
+    }
+
+    foreach ($tentativas as $tentativa) {
+
+        if (
+            $tentativa->estado !== 'CANCELADA_SEM_ENVIO' ||
+            $tentativa->provider_message_id !== null ||
+            $tentativa->command_status !== null ||
+            $tentativa->iniciada_em !== null ||
+            $tentativa->respondida_em !== null
+        ) {
+            throw new RuntimeException(
+                'Existe uma tentativa com possível transmissão.'
+            );
+        }
+
+        $partes = DB::table('smpp_segmentos_envio')
+            ->where(
+                'smpp_tentativa_envio_id',
+                $tentativa->id
+            )
+            ->orderBy('numero_segmento')
+            ->lockForUpdate()
+            ->get();
+
+                if ($partes->count() !== (int) $sms->segmentos) {
+                    throw new RuntimeException(
+                        'Quantidade de segmentos inconsistente.'
+                    );
+                }
+
+                foreach ($partes as $parte) {
+
+                    if (
+                        $parte->estado !== 'PREPARADO' ||
+                        $parte->submetido_em !== null ||
+                        $parte->respondido_em !== null ||
+                        $parte->provider_message_id !== null ||
+                        $parte->command_status !== null
+                    ) {
+                        throw new RuntimeException(
+                            'Existe evidência de transmissão de segmento.'
+                        );
+                    }
+                }
             }
 
-            if (!in_array($sms->estado, [
-                'PROCESSANDO',
-                'INCERTO',
-            ], true)) {
-                throw new RuntimeException(
-                    'Estado incompatível com rejeição.'
-                );
+            } else {
+
+                if (!in_array($sms->estado, [
+                    'PROCESSANDO',
+                    'INCERTO',
+                ], true)) {
+                    throw new RuntimeException(
+                        'Estado incompatível com rejeição.'
+                    );
+                }
             }
 
             $segmentos = (int) $sms->segmentos;
@@ -573,10 +673,21 @@ class SmsConfirmacaoService
             | 8. ACTUALIZAR SMS
             |--------------------------------------------------------------------------
             */
-            $sms->update([
-                'estado' => 'REJEITADO',
-                'falhado_em' => now(),
-            ]);
+            DB::table('sms')
+                ->where('id', $smsId)
+                ->update([
+                    'estado' => $estadoFinal,
+
+                    'provider_descricao' => $semEnvio
+                        ? 'Limite de tentativas atingido sem transmissão.'
+                        : $sms->provider_descricao,
+
+                    'proxima_tentativa_em' => null,
+                    'falhado_em' => now(),
+                    'updated_at' => now(),
+                ]);
+
+            SmppOutboxService::finalizar($smsId);
 
         }, 3);
     }

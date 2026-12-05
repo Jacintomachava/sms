@@ -111,12 +111,16 @@ class SmppTentativaService
                 ->lockForUpdate()
                 ->get();
 
-            $totalTentativas = $tentativasAnteriores->count();
-            $maxTentativas = 5;
+            $maxTentativas = SmppRetryPolicy::maxTentativas($sms->finalidade);
 
             if ($totalTentativas >= $maxTentativas) {
+
                 throw new RuntimeException(
-                    'Limite máximo de cinco tentativas SMPP atingido.'
+                    sprintf(
+                        'Limite de %d tentativas atingido para SMS %s.',
+                        $maxTentativas,
+                        $sms->finalidade
+                    )
                 );
             }
 

@@ -54,7 +54,8 @@ class SmppRetryService
             ->orderBy('id')
             ->get();
 
-        if ($tentativas->count() >= self::MAX_TENTATIVAS) {
+       if (!SmppRetryPolicy::podeTentar($sms->finalidade, $tentativas->count())) {
+
             return $this->resultado(
                 false,
                 'LIMITE_TENTATIVAS'
@@ -257,7 +258,7 @@ class SmppRetryService
                 ->lockForUpdate()
                 ->get();
 
-            if ($tentativas->count() >= self::MAX_TENTATIVAS) {
+            if (!SmppRetryPolicy::podeTentar($sms->finalidade, $tentativas->count())) {
                 return $this->resultado(
                     false,
                     'LIMITE_TENTATIVAS'

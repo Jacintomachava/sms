@@ -599,10 +599,49 @@ class SmppRecuperacaoService
             * Não libertar reservas.
             * Serão reutilizadas numa futura tentativa.
             */
-            $tentativa->update([
-                'estado' => 'CANCELADA_SEM_ENVIO',
-                'erro' => 'Tentativa cancelada sem transmissão de PDUs.',
-            ]);
+            $maxTentativas = SmppRetryPolicy::maxTentativas(
+                $sms->finalidade
+            );
+
+            $intervaloSegundos = SmppRetryPolicy::intervaloSegundos(
+                $sms->finalidade
+            );
+
+            if ((int) $sms->tentativas_envio >= $maxTentativas) {
+
+                app(SmsConfirmacaoService::class)
+                    ->finalizarSemEnvio((int) $sms->id);
+
+                Log::warning('SMPP limite de tentativas atingido', [
+                    'sms_id' => $sms->id,
+                    'finalidade' => $sms->finalidade,
+                    'tentativas' => $sms->tentativas_envio,
+                    'max_tentativas' => $maxTentativas,
+                ]);
+
+            } else {
+
+                $proximaTentativa = now()->addSeconds(
+                    $intervaloSegundos
+                );
+
+                DB::table('sms')
+                    ->where('id', $sms->id)
+                    ->update([
+                        'proxima_tentativa_em' => $proximaTentativa,
+                        'updated_at' => now(),
+                    ]);
+
+                Log::info('SMPP retry agendado', [
+                    'sms_id' => $sms->id,
+                    'finalidade' => $sms->finalidade,
+                    'tentativas' => $sms->tentativas_envio,
+                    'max_tentativas' => $maxTentativas,
+                    'intervalo_segundos' => $intervaloSegundos,
+                    'proxima_tentativa_em' => $proximaTentativa
+                        ->toDateTimeString(),
+                ]);
+            }
 
             /*
             |--------------------------------------------------------------------------
@@ -633,6 +672,63 @@ class SmppRecuperacaoService
             return true;
 
         }, 3);
+    }
+
+    public function recuperarPreparadasEncerradas(string $sessionId): array {
+
+        if (trim($sessionId) === '') {
+            throw new RuntimeException(
+                'Identificador da sessão SMPP inválido.'
+            );
+        }
+
+        $ids = SmppTentativaEnvio::query()
+            ->where('session_id', $sessionId)
+            ->where('estado', 'PREPARADA')
+            ->orderBy('id')
+            ->pluck('id');
+
+        $recuperadas = 0;
+        $ignoradas = 0;
+        $erros = [];
+
+        foreach ($ids as $id) {
+
+            try {
+
+                $resultado = $this->cancelarPreparadaSemEnvio(
+                    (int) $id
+                );
+
+                if ($resultado) {
+                    $recuperadas++;
+                } else {
+                    $ignoradas++;
+                }
+
+            } catch (Throwable $e) {
+
+                $erros[] = [
+                    'tentativa_id' => (int) $id,
+                    'erro' => $e->getMessage(),
+                ];
+
+                Log::error(
+                    'Falha na recuperação de tentativa preparada',
+                    [
+                        'tentativa_id' => (int) $id,
+                        'session_id' => $sessionId,
+                        'erro' => $e->getMessage(),
+                    ]
+                );
+            }
+        }
+
+        return compact(
+            'recuperadas',
+            'ignoradas',
+            'erros'
+        );
     }
 
 }

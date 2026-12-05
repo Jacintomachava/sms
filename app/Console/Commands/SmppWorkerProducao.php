@@ -484,6 +484,36 @@ class SmppWorkerProducao extends Command
 
             $manager->disconnect();
             $dispatcher->clearSessionState();
+
+            if ($sessao) {
+
+                try {
+
+                    $r = $recuperacao
+                        ->recuperarPreparadasEncerradas($sessao);
+
+                    if (!empty($r['erros'])) {
+
+                        $resultado = self::FAILURE;
+
+                        Log::critical(
+                            'SMPP falha na recuperação de preparadas',
+                            ['erros' => $r['erros']]
+                        );
+                    }
+
+                } catch (Throwable $e) {
+
+                    $resultado = self::FAILURE;
+
+                    Log::critical(
+                        'SMPP falha ao recuperar tentativas sem envio',
+                        ['erro' => $e->getMessage()]
+                    );
+                }
+            }
+
+
             try { $lock->release(); } catch (Throwable $e) {
                 Log::critical('SMPP falha ao libertar lock', ['erro' => $e->getMessage()]);
                 $resultado = self::FAILURE;
