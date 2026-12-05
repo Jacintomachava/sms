@@ -111,7 +111,13 @@ class SmppTentativaService
                 ->lockForUpdate()
                 ->get();
 
-            $maxTentativas = SmppRetryPolicy::maxTentativas($sms->finalidade);
+            // Contabilizar todas as tentativas anteriores.
+            $totalTentativas = $tentativasAnteriores->count();
+
+            // Limite conforme a finalidade da SMS.
+            $maxTentativas = SmppRetryPolicy::maxTentativas(
+                $sms->finalidade
+            );
 
             if ($totalTentativas >= $maxTentativas) {
 
