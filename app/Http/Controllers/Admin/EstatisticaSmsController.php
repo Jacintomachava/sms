@@ -141,11 +141,13 @@ class EstatisticaSmsController extends Controller
         |--------------------------------------------------------------------------
         */
         $contas = Conta::query()
-            ->orderBy('id')
+            ->select('id', 'nome')
+            ->orderBy('nome')
             ->get();
 
         $senders = SenderId::query()
-            ->orderBy('id')
+            ->select('id', 'sender')
+            ->orderBy('sender')
             ->get();
 
         /*
