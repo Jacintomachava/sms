@@ -423,23 +423,83 @@ class SmppRecuperacaoService
                 continue;
             }
 
+            /*
+            |--------------------------------------------------------------------------
+            | Identificar modalidade de cobrança
+            |--------------------------------------------------------------------------
+            */
+            $conta = DB::table('contas')
+                ->where('id', $sms->conta_id)
+                ->first();
+
             $reservas = DB::table('sms_reservas')
                 ->where('sms_id', $sms->id)
                 ->get();
 
+            $segmentosEsperados = (int) $sms->segmentos;
+
+            $tipoFinanceiro = match ($conta->tipo_cobranca ?? null) {
+                'PRE_PAGO' => 'CLIENTE',
+                'POS_PAGO' => 'POS_PAGO',
+                default => null,
+            };
+
+            /*
+            |--------------------------------------------------------------------------
+            | Separar reservas financeiras e stock
+            |--------------------------------------------------------------------------
+            */
+            $reservasFinanceiras = $reservas
+                ->where('tipo', $tipoFinanceiro);
+
+            $reservasStock = $reservas
+                ->where('tipo', 'STOCK');
+
+            /*
+            |--------------------------------------------------------------------------
+            | Validar reservas
+            |--------------------------------------------------------------------------
+            */
             $reservasValidas =
-                $reservas->isNotEmpty()
+                $conta !== null
+                && $tipoFinanceiro !== null
+                && $segmentosEsperados > 0
+                && $reservas->isNotEmpty()
+
                 && $reservas->every(
                     fn ($reserva) =>
                         $reserva->estado === 'RESERVADA'
                         && (int) $reserva->quantidade > 0
                 )
-                && (int) $reservas
-                    ->where('tipo', 'CLIENTE')
-                    ->sum('quantidade') === (int) $sms->segmentos
-                && (int) $reservas
-                    ->where('tipo', 'STOCK')
-                    ->sum('quantidade') === (int) $sms->segmentos;
+
+                && (int) $reservasFinanceiras
+                    ->sum('quantidade') === $segmentosEsperados
+
+                && (int) $reservasStock
+                    ->sum('quantidade') === $segmentosEsperados
+
+                && $reservas->count() === (
+                    $reservasFinanceiras->count()
+                    + $reservasStock->count()
+                );
+
+            /*
+            |--------------------------------------------------------------------------
+            | Validar ciclo de consumo pós-pago
+            |--------------------------------------------------------------------------
+            */
+            if ($reservasValidas && $tipoFinanceiro === 'POS_PAGO') {
+
+                $reservaPosPago = $reservasFinanceiras->first();
+
+                $reservasValidas =
+                    $reservasFinanceiras->count() === 1
+                    && !empty($reservaPosPago->ciclo_consumo_sms_id)
+                    && DB::table('ciclos_consumo_sms')
+                        ->where('id', $reservaPosPago->ciclo_consumo_sms_id)
+                        ->where('conta_id', $sms->conta_id)
+                        ->exists();
+            }
 
             if (!$reservasValidas) {
 
