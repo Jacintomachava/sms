@@ -70,7 +70,20 @@ class SmppEnvioService
             $query->whereNotIn('sms_id', $ignorarSmsIds);
         }
 
-        return $query->orderBy('id')->first()?->sms;
+        return $query
+        ->orderByRaw("
+            CASE
+                WHEN EXISTS (
+                    SELECT 1
+                    FROM sms
+                    WHERE sms.id = sms_outbox.sms_id
+                    AND sms.finalidade = 'OTP'
+                ) THEN 0
+                ELSE 1
+            END
+        ")
+        ->orderBy('id', 'asc')
+        ->first()?->sms;
     }
 
     public function validar(Sms $sms): void

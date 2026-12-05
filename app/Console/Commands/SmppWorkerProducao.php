@@ -217,7 +217,7 @@ class SmppWorkerProducao extends Command
                     }
                 }
 
-                if ($somenteDlr || microtime(true) + $timeout + 5 >= $deadline || count($pendentes) >= $janela) {
+                if ($somenteDlr || microtime(true) + $timeout + 5 >= $limiteSeguranca || count($pendentes) >= $janela) {
                     usleep(30000);
                     continue;
                 }
@@ -321,13 +321,37 @@ class SmppWorkerProducao extends Command
                     }
                 }
 
+                /*
+                |--------------------------------------------------------------------------
+                | Aguardar respostas dos segmentos já submetidos
+                |--------------------------------------------------------------------------
+                |
+                | Se todos os segmentos foram transmitidos, continuar
+                | a processar as respostas SMPP e DLR.
+                |
+                | Não tentar aceder a um segmento inexistente.
+                |
+                */
+                if ($activa === null) {
+                    usleep(30000);
+                    continue;
+                }
 
+                if ($activa['indice'] >= count($activa['partes'])) {
+                    usleep(30000);
+                    continue;
+                }
 
-                // Cada PDU consome um token TPS, não cada SMS lógica.
+                /*
+                |--------------------------------------------------------------------------
+                | Controlo de TPS
+                |--------------------------------------------------------------------------
+                */
                 if (!$limiter->acquire()) {
                     usleep(60000);
                     continue;
                 }
+                
                 $i = $activa['indice'];
                 $parte = $activa['partes'][$i];
                 $sequence = $activa['sequences'][$i]['sequence_number'];
