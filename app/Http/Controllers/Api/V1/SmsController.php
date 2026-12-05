@@ -189,52 +189,99 @@ class SmsController extends Controller
     }
 
    
-    public function send(Request $request, SmsCriacaoService $smsCriacaoService)
-    {
+    public function send(
+        Request $request,
+        SmsCriacaoService $smsCriacaoService
+    ) {
         try {
 
             $validated = $request->validate([
                 'to' => ['required', 'string', 'max:20'],
                 'sender' => ['required', 'string', 'max:50'],
                 'message' => ['required', 'string', 'max:5000'],
+                // Classificação opcional da mensagem.
+                'finalidade' => [
+                    'sometimes',
+                    'required',
+                    'string',
+                    'in:NORMAL,OTP'
+                ],
             ]);
 
-            // A conta é identificada pela API Key, nunca pelo JSON.
+            /*
+            |--------------------------------------------------------------------------
+            | Identificar conta através da API Key
+            |--------------------------------------------------------------------------
+            */
             $contaId = (int) $request->attributes->get('conta_id');
 
             if ($contaId <= 0) {
+
                 return response()->json([
                     'status' => 0,
                     'message' => 'Conta não identificada.',
-                    'error' => ['code' => 'ACCOUNT_NOT_FOUND'],
+                    'error' => [
+                        'code' => 'ACCOUNT_NOT_FOUND'
+                    ],
                 ], 403);
             }
 
+            /*
+            |--------------------------------------------------------------------------
+            | Validar remetente
+            |--------------------------------------------------------------------------
+            */
             $sender = $this->obterSender(
                 $contaId,
                 $validated['sender']
             );
 
             if (!$sender) {
+
                 return response()->json([
                     'status' => 0,
                     'message' => 'Sender não autorizado para esta conta.',
-                    'error' => ['code' => 'SENDER_NOT_ALLOWED'],
+                    'error' => [
+                        'code' => 'SENDER_NOT_ALLOWED'
+                    ],
                 ], 403);
             }
 
+            /*
+            |--------------------------------------------------------------------------
+            | Finalidade da mensagem
+            |--------------------------------------------------------------------------
+            |
+            | Compatibilidade com integrações anteriores.
+            | Quando não informada, assume NORMAL.
+            |
+            */
+            $finalidade = $validated['finalidade'] ?? 'NORMAL';
+
+            /*
+            |--------------------------------------------------------------------------
+            | Criar SMS e reservar créditos
+            |--------------------------------------------------------------------------
+            */
             $sms = $smsCriacaoService->criar(
                 contaId: $contaId,
                 senderId: $sender->id,
                 telefone: $validated['to'],
                 mensagem: $validated['message'],
                 userId: null,
-                origem: 'API'
+                origem: 'API',
+                finalidade: $finalidade
             );
 
+            /*
+            |--------------------------------------------------------------------------
+            | Resposta da API
+            |--------------------------------------------------------------------------
+            */
             return response()->json([
                 'status' => 1,
                 'message' => 'SMS registada e colocada na fila de envio.',
+
                 'data' => [
                     'id' => $sms->id,
                     'to' => $sms->telefone,
@@ -242,9 +289,16 @@ class SmsController extends Controller
                     'encoding' => $sms->encoding,
                     'characters' => $sms->caracteres,
                     'segments' => $sms->segmentos,
-                    'sms_status' => $this->publicSmsStatus($sms->estado),
-                    'created_at' => $sms->created_at?->toIso8601String(),
+                    'finalidade' => $sms->finalidade,
+
+                    'sms_status' => $this->publicSmsStatus(
+                        $sms->estado
+                    ),
+
+                    'created_at' => $sms->created_at
+                        ?->toIso8601String(),
                 ],
+
             ], 202);
 
         } catch (ValidationException $e) {
@@ -268,11 +322,12 @@ class SmsController extends Controller
             return response()->json([
                 'status' => 0,
                 'message' => 'Erro interno ao registar a SMS.',
-                'error' => ['code' => 'INTERNAL_ERROR'],
+                'error' => [
+                    'code' => 'INTERNAL_ERROR'
+                ],
             ], 500);
         }
     }
-
 
     public function sendMany(Request $request, SmsCriacaoService $smsCriacaoService)
     {
