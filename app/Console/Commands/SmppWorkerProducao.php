@@ -172,10 +172,51 @@ class SmppWorkerProducao extends Command
                     }
                 }
 
+                /*
+                |--------------------------------------------------------------------------
+                | Tratamento de rejeições SMPP
+                |--------------------------------------------------------------------------
+                */
+
                 if ($activa !== null && $activa['falha']) {
-                    // A recuperação marcará como incertos os segmentos submetidos
-                    // ainda sem resposta. PREPARADO permanece sem transmissão.
-                    throw new RuntimeException('Rejeição parcial de segmentos; requer reconciliação.');
+
+                    $smsFinal = DB::table('sms')
+                        ->where('id', $activa['sms_id'])
+                        ->first();
+
+                    /*
+                    * Rejeição total confirmada.
+                    *
+                    * O SmppRespostaService já processou a rejeição
+                    * e efectuou a regularização das reservas.
+                    *
+                    * Não é necessário encerrar a sessão SMPP.
+                    */
+                    if (
+                        $smsFinal &&
+                        $smsFinal->estado === 'REJEITADO' &&
+                        $activa['indice'] >= count($activa['partes']) &&
+                        empty($pendentes)
+                    ) {
+
+                        $this->warn(
+                            "SMS #{$activa['sms_id']} rejeitada pela operadora. "
+                            . "A sessão SMPP permanece activa."
+                        );
+
+                        $activa = null;
+
+                        continue;
+                    }
+
+                    /*
+                    * Rejeição parcial ou situação ainda não resolvida.
+                    *
+                    * Preservar o mecanismo de recuperação existente.
+                    */
+                    throw new RuntimeException(
+                        'Rejeição parcial de segmentos; requer reconciliação.'
+                    );
                 }
 
                 if ($activa !== null && $activa['indice'] >= count($activa['partes']) && !$pendentes) {

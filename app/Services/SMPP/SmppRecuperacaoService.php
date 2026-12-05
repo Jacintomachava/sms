@@ -544,10 +544,23 @@ class SmppRecuperacaoService
                 'erro' => 'Tentativa cancelada sem transmissão de PDUs.',
             ]);
 
+            /*
+            |--------------------------------------------------------------------------
+            | Intervalo de retry conforme a finalidade
+            |--------------------------------------------------------------------------
+            |
+            | Apenas para tentativas canceladas sem transmissão.
+            | As reservas existentes permanecem intactas.
+            |
+            */
+
+            $intervaloSegundos = $sms->finalidade === 'OTP' ? 2: 30;
+
             DB::table('sms')
                 ->where('id', $sms->id)
                 ->update([
-                    'proxima_tentativa_em' => now()->addMinutes(5),
+                    'proxima_tentativa_em' => now()
+                        ->addSeconds($intervaloSegundos),
                     'updated_at' => now(),
                 ]);
 
