@@ -17,8 +17,6 @@ return [
 
     'default' => env('DB_CONNECTION', 'mysql'),
 
-    'timezone' => env('DB_TIMEZONE', '+02:00'),
-
     /*
     |--------------------------------------------------------------------------
     | Database Connections
@@ -63,6 +61,8 @@ return [
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
+
+            'timezone' => env('DB_TIMEZONE', '+02:00'),
         ],
 
         'pgsql' => [
