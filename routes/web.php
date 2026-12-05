@@ -21,6 +21,7 @@ use App\Http\Controllers\Admin\Financeiro\DashboardFinanceiroController;
 use App\Http\Controllers\Admin\PagamentoMonitorController;
 use App\Http\Controllers\Admin\SmsMonitorController;
 use App\Http\Controllers\Admin\UtilizadorController;
+use App\Http\Controllers\Admin\EstatisticaSmsController;
 use App\Http\Controllers\CompraSmsController;
 use App\Http\Controllers\FinanceiroController;
 use App\Http\Controllers\OtpConfiguracaoController;
@@ -149,6 +150,8 @@ Route::middleware(['auth', 'platform'])->prefix('admin')->name('admin.')->group(
 
     Route::get('/admin/pagamentos', [PagamentoMonitorController::class, 'index'])->name('pagamentos.index');
     Route::get('/admin/pagamentos/{id}', [PagamentoMonitorController::class, 'show'])->name('pagamentos.show');
+
+    Route::get('/estatisticas',[EstatisticaSmsController::class, 'index'])->name('estatisticas.index');
 
 
     /*

@@ -204,6 +204,21 @@
                     </a>
                 </li>
 
+                 {{-- 1. Estatitica --}}
+                <li class="sidebar-list">
+                    <i class="fa fa-thumb-tack"></i>
+
+                    <a class="sidebar-link sidebar-title"
+                    href="{{ route('admin.estatisticas.index') }}">
+
+                        <span class="lan-3">
+                            <i class="fa fa-bar-chart"
+                            style="font-size: 15pt; padding-right: 5pt; color: white"></i>
+                            Estatistica
+                        </span>
+                    </a>
+                </li>
+
 
                 {{-- 2. CONTAS --}}
                 <li class="sidebar-list">
