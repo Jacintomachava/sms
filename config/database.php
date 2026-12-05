@@ -17,6 +17,8 @@ return [
 
     'default' => env('DB_CONNECTION', 'mysql'),
 
+    'timezone' => env('DB_TIMEZONE', '+02:00'),
+
     /*
     |--------------------------------------------------------------------------
     | Database Connections

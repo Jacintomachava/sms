@@ -296,6 +296,8 @@ class SmppRecuperacaoService
                 'SESSAO_INTERROMPIDA'
             );
 
+            SmppOutboxService::finalizar((int) $sms->id);
+
             Log::warning(
                 'Tentativa SMPP recuperada como INCERTA',
                 [
